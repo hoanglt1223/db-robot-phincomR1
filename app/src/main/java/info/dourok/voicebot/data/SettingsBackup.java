@@ -42,7 +42,7 @@ public final class SettingsBackup {
 
     static {
         text("wake_engine", "alexa|nabu|mai_oi");
-        for (String k : new String[]{"wake_sensitivity", "wake_sensitivity_speaking", "mai_oi_threshold", "mai_oi_threshold_speaking"}) {
+        for (String k : new String[]{"wake_sensitivity", "wake_sensitivity_speaking", "mai_oi_threshold", "mai_oi_threshold_speaking", "nabu_cutoff"}) {
             text(k, "0(\\.\\d+)?|1(\\.0+)?");
         }
         decimal("mic_gain", 0.1, 50);
