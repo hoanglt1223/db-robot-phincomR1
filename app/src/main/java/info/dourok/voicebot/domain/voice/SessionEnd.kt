@@ -54,4 +54,13 @@ object SessionEnd {
      * would sound the end-of-session chime a second time.
      */
     fun closedChannelEndsSession(awake: Boolean): Boolean = awake
+
+    /**
+     * May what just arrived from the server (reply audio, `tts start`) put the runtime in SPEAKING?
+     *
+     * Not once the session is over. A reply cut off by the button leaves a last chunk in the player;
+     * it used to set SPEAKING after the teardown, nothing was left to clear that, and SPEAKING is
+     * the state in which "OK Nabu" is ignored: the speaker stayed deaf until the button was pressed.
+     */
+    fun replyMeansSpeaking(awake: Boolean): Boolean = awake
 }
