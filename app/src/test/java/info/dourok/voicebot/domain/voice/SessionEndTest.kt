@@ -67,4 +67,10 @@ class SessionEndTest {
         assertTrue(SessionEnd.closedChannelEndsSession(awake = true))
         assertFalse(SessionEnd.closedChannelEndsSession(awake = false))
     }
+
+    @Test
+    fun `what is left of a reply does not reopen a session that is over`() {
+        assertTrue(SessionEnd.replyMeansSpeaking(awake = true))
+        assertFalse(SessionEnd.replyMeansSpeaking(awake = false))
+    }
 }

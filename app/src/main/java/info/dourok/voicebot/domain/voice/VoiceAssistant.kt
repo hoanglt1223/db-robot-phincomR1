@@ -139,7 +139,7 @@ class VoiceAssistant @Inject constructor(
                 // deliberately keep streaming so the user's barge-in command is captured.
                 if (now > suppressSpeakingUntil) {
                     micGateUntil = now + MIC_GATE_TAIL_MS  // speaker is emitting -> mute mic stream
-                    state.value = VoiceState.SPEAKING
+                    if (SessionEnd.replyMeansSpeaking(isAwake)) state.value = VoiceState.SPEAKING
                 }
             }
             // Do NOT open the channel yet -> connect only on wake (avoids idle timeout).
@@ -215,6 +215,7 @@ class VoiceAssistant @Inject constructor(
             backToWake()
             return
         }
+        if (!isAwake) return   // the owner ended the session while the server was thinking
         state.value = VoiceState.SPEAKING
     }
 
@@ -251,6 +252,7 @@ class VoiceAssistant @Inject constructor(
         }
         AddressAnnouncement.failures = 0
         Settings.lastAnnouncedIp = ip
+        if (!isAwake) return
         state.value = VoiceState.SPEAKING
     }
 
@@ -270,6 +272,7 @@ class VoiceAssistant @Inject constructor(
     private suspend fun deliverTextQuery(text: String): Boolean {
         val firstSent = protocol.sendTextQuery(text)
         if (firstSent && awaitServerFrame()) return true
+        if (!isAwake) return false
         Log.w(TAG, "query not acknowledged (sent=$firstSent) -> reconnect + resend once")
         AppLog.w("Server không phản hồi lệnh, nối lại rồi gửi lại")
 
@@ -327,7 +330,9 @@ class VoiceAssistant @Inject constructor(
                     // Wait-for-wake (idle) OR interrupt-while-speaking. Use a stricter threshold
                     // while speaking so the speaker output doesn't false-trigger; AEC keeps a real
                     // "Alexa" audible.
-                    wakeWord.setStrict(state.value == VoiceState.SPEAKING)
+                    // Strict can mean deaf (OK Nabu), so outside a session only sound that is really
+                    // coming out counts -- the gate -- and never a state left behind.
+                    wakeWord.setStrict(isAwake && state.value == VoiceState.SPEAKING || System.currentTimeMillis() < micGateUntil)
                     if (wakeWord.process(pcm)) {
                         // While the owner has the wake word switched off (VoiceGate) the detector
                         // is still fed, and only its verdict is thrown away: a streaming detector
@@ -431,7 +436,7 @@ class VoiceAssistant @Inject constructor(
                     aborted = false
                     // the reply starts and the server gave no emotion: smile (the xiaozhi server's own default)
                     if (!serverEmotion && emotion.value == "thinking") setEmotion("happy")
-                    val willSet = state.value != VoiceState.LISTENING || state.value == VoiceState.IDLE
+                    val willSet = state.value != VoiceState.LISTENING && SessionEnd.replyMeansSpeaking(isAwake)
                     Log.i(TAG, "tts start: state=${state.value} willSetSpeaking=$willSet t=${System.currentTimeMillis()}")
                     if (willSet) {
                         state.value = VoiceState.SPEAKING
@@ -449,6 +454,7 @@ class VoiceAssistant @Inject constructor(
                         Log.i(TAG, "tts stop ignored: state=${state.value} paused=$paused")
                     } else {
                         playback.awaitCompletion()
+                        if (!isAwake) return@launch   // ended by the owner while the reply played out
                         if (LocalMusicPlayer.pendingForVoice) {
                             // "Mở bài ..." / "mở VOV1": the song is queued and the reply has been
                             // spoken. Listening on would only make the music wait for a silence
