@@ -215,6 +215,7 @@ class VoiceAssistant @Inject constructor(
             backToWake()
             return
         }
+        if (!isAwake) return   // the owner ended the session while the server was thinking
         state.value = VoiceState.SPEAKING
     }
 
@@ -251,6 +252,7 @@ class VoiceAssistant @Inject constructor(
         }
         AddressAnnouncement.failures = 0
         Settings.lastAnnouncedIp = ip
+        if (!isAwake) return
         state.value = VoiceState.SPEAKING
     }
 
@@ -270,6 +272,7 @@ class VoiceAssistant @Inject constructor(
     private suspend fun deliverTextQuery(text: String): Boolean {
         val firstSent = protocol.sendTextQuery(text)
         if (firstSent && awaitServerFrame()) return true
+        if (!isAwake) return false
         Log.w(TAG, "query not acknowledged (sent=$firstSent) -> reconnect + resend once")
         AppLog.w("Server không phản hồi lệnh, nối lại rồi gửi lại")
 
@@ -327,8 +330,9 @@ class VoiceAssistant @Inject constructor(
                     // Wait-for-wake (idle) OR interrupt-while-speaking. Use a stricter threshold
                     // while speaking so the speaker output doesn't false-trigger; AEC keeps a real
                     // "Alexa" audible.
-                    // The gate covers a reply's last chunk, still audible after the session ended.
-                    wakeWord.setStrict(state.value == VoiceState.SPEAKING || System.currentTimeMillis() < micGateUntil)
+                    // Strict can mean deaf (OK Nabu), so outside a session only sound that is really
+                    // coming out counts -- the gate -- and never a state left behind.
+                    wakeWord.setStrict(isAwake && state.value == VoiceState.SPEAKING || System.currentTimeMillis() < micGateUntil)
                     if (wakeWord.process(pcm)) {
                         // While the owner has the wake word switched off (VoiceGate) the detector
                         // is still fed, and only its verdict is thrown away: a streaming detector
